@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 from torchvision import models, transforms
 from PIL import Image
-import json
+import pandas as pd
 import matplotlib.pyplot as plt
 
 st.set_page_config(
@@ -14,6 +14,7 @@ st.set_page_config(
 )
 
 classes = ["cloudy", "foggy", "rainy", "shine", "sunrise"]
+
 
 @st.cache_resource
 def load_model():
@@ -35,6 +36,7 @@ def load_model():
 
     return model
 
+
 model = load_model()
 
 transform = transforms.Compose([
@@ -45,6 +47,7 @@ transform = transforms.Compose([
         std=[0.229, 0.224, 0.225]
     )
 ])
+
 
 def predict_weather(image):
     image = image.convert("RGB")
@@ -155,14 +158,13 @@ def show_result(image, source):
     st.image(
         image,
         caption=f"Foto dari {source}",
-        use_container_width=True
+        width=500
     )
 
     st.success("Deteksi berhasil!")
 
     st.subheader("🌦️ Hasil Deteksi")
     st.write("Kondisi cuaca:", weather.capitalize())
-
     st.write("Tingkat Keyakinan Model:", f"{confidence:.2f}%")
 
     st.divider()
@@ -174,41 +176,224 @@ def show_result(image, source):
     show_activity_chart(weather)
 
 
+@st.cache_data
+def load_weather_data():
+
+    data = pd.read_csv("weather_bandung_final.csv")
+
+    data["time"] = pd.to_datetime(data["time"])
+    data["year"] = data["time"].dt.year
+    data["month"] = data["time"].dt.month
+
+    return data
+
+
+def show_analytics():
+
+    st.header("📊 Weather Analytics")
+    st.write("Analisis Data Historis Cuaca Kota Bandung 2021–2025")
+
+    try:
+        data = load_weather_data()
+    except Exception as e:
+        st.error("Dataset tidak dapat dibaca.")
+        st.write("Pastikan weather_bandung_final.csv tersedia di GitHub.")
+        st.code(str(e))
+        return
+
+    years = ["Semua"] + sorted(data["year"].unique().tolist())
+    months = ["Semua"] + list(range(1, 13))
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        selected_year = st.selectbox(
+            "Pilih Tahun",
+            years
+        )
+
+    with col2:
+        selected_month = st.selectbox(
+            "Pilih Bulan",
+            months
+        )
+
+    filtered = data.copy()
+
+    if selected_year != "Semua":
+        filtered = filtered[
+            filtered["year"] == selected_year
+        ]
+
+    if selected_month != "Semua":
+        filtered = filtered[
+            filtered["month"] == selected_month
+        ]
+
+    if filtered.empty:
+        st.warning("Tidak ada data untuk pilihan tersebut.")
+        return
+
+    st.divider()
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric(
+            "Rata-rata Suhu",
+            f"{filtered['temperature_2m'].mean():.2f} °C"
+        )
+
+    with col2:
+        st.metric(
+            "Rata-rata Kelembapan",
+            f"{filtered['relative_humidity_2m'].mean():.2f} %"
+        )
+
+    with col3:
+        st.metric(
+            "Total Curah Hujan",
+            f"{filtered['precipitation'].sum():.2f} mm"
+        )
+
+    st.divider()
+
+    if selected_year != "Semua" and selected_month != "Semua":
+        period = "D"
+    else:
+        period = "MS"
+
+    trend = (
+        filtered
+        .set_index("time")
+        .resample(period)
+        .agg({
+            "temperature_2m": "mean",
+            "relative_humidity_2m": "mean",
+            "precipitation": "sum"
+        })
+        .dropna()
+    )
+
+    st.subheader("🌡️ Tren Suhu")
+
+    st.line_chart(
+        trend["temperature_2m"],
+        x_label="Waktu",
+        y_label="Suhu (°C)"
+    )
+
+    st.subheader("🌧️ Tren Curah Hujan")
+
+    st.bar_chart(
+        trend["precipitation"],
+        x_label="Waktu",
+        y_label="Curah Hujan (mm)"
+    )
+
+    st.subheader("💧 Tren Kelembapan")
+
+    st.line_chart(
+        trend["relative_humidity_2m"],
+        x_label="Waktu",
+        y_label="Kelembapan (%)"
+    )
+
+    st.divider()
+
+    st.subheader("🌤️ Distribusi Kondisi Cuaca")
+
+    if "weather_category" in filtered.columns:
+
+        distribution = filtered["weather_category"].value_counts()
+
+        fig, ax = plt.subplots(figsize=(9, 4))
+
+        ax.bar(
+            distribution.index,
+            distribution.values
+        )
+
+        ax.set_xlabel("Kategori Cuaca")
+        ax.set_ylabel("Jumlah Pengamatan")
+        ax.set_title("Distribusi Kondisi Cuaca Bandung")
+
+        plt.xticks(rotation=25)
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+    st.divider()
+
+    st.subheader("📋 Tabel Data Cuaca")
+
+    st.write("Jumlah pengamatan:", len(filtered))
+
+    st.dataframe(
+        filtered,
+        use_container_width=True
+    )
+
+    csv = filtered.to_csv(index=False).encode("utf-8")
+
+    st.download_button(
+        label="⬇️ Download Data CSV",
+        data=csv,
+        file_name="weather_bandung_filtered.csv",
+        mime="text/csv"
+    )
+
+
 st.title("🌦️ WeatherVision")
 
-st.subheader(
-    "Smart Weather Detection & Activity Recommendation"
-)
-
 st.write(
-    "Deteksi kondisi cuaca melalui foto dan dapatkan "
-    "rekomendasi aktivitas yang sesuai."
+    "Smart Weather Detection & Weather Analytics"
 )
 
-st.divider()
-
-st.header("📸 Deteksi Cuaca dari Galeri")
-
-uploaded_file = st.file_uploader(
-    "Pilih foto cuaca",
-    type=["jpg", "jpeg", "png"],
-    key="gallery"
-)
-
-if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
-    show_result(image, "galeri")
+tab1, tab2 = st.tabs([
+    "📸 Weather Detection",
+    "📊 Weather Analytics"
+])
 
 
-st.divider()
+with tab1:
 
-st.header("📷 Deteksi Cuaca dari Kamera")
+    st.subheader("Deteksi Kondisi Cuaca")
 
-camera_file = st.camera_input(
-    "Ambil foto kondisi cuaca",
-    key="camera"
-)
+    col1, col2 = st.columns(2)
 
-if camera_file is not None:
-    image = Image.open(camera_file).convert("RGB")
-    show_result(image, "kamera")
+    with col1:
+
+        st.markdown("### 📁 Upload dari Galeri")
+
+        uploaded_file = st.file_uploader(
+            "Pilih foto cuaca",
+            type=["jpg", "jpeg", "png"],
+            key="gallery"
+        )
+
+        if uploaded_file is not None:
+
+            image = Image.open(uploaded_file).convert("RGB")
+
+            show_result(image, "galeri")
+
+    with col2:
+
+        st.markdown("### 📷 Gunakan Kamera")
+
+        camera_file = st.camera_input(
+            "Ambil foto kondisi cuaca",
+            key="camera"
+        )
+
+        if camera_file is not None:
+
+            image = Image.open(camera_file).convert("RGB")
+
+            show_result(image, "kamera")
+
+
+with tab2:
+
+    show_analytics()
