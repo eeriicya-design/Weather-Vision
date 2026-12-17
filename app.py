@@ -13,7 +13,107 @@ st.set_page_config(
     layout="wide"
 )
 
+st.markdown("""
+<style>
+.stApp {
+    background: linear-gradient(135deg, #eaf4ff, #f8fbff);
+}
+
+[data-testid="stHeader"] {
+    background: transparent;
+}
+
+h1 {
+    color: #15365c;
+    font-weight: 800;
+}
+
+h2, h3 {
+    color: #245a8d;
+}
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 12px;
+}
+
+.stTabs [data-baseweb="tab"] {
+    background-color: #dcecff;
+    border-radius: 12px;
+    padding: 12px 20px;
+    color: #15365c;
+}
+
+.stTabs [aria-selected="true"] {
+    background-color: #245a8d;
+    color: white;
+}
+
+.stButton > button,
+.stDownloadButton > button {
+    background: linear-gradient(90deg, #2463a5, #398acb);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-weight: bold;
+}
+
+[data-testid="stMetric"] {
+    background: white;
+    padding: 18px;
+    border-radius: 15px;
+    border: 1px solid #d8e8f7;
+    box-shadow: 0 3px 12px rgba(30, 75, 120, 0.08);
+}
+
+[data-testid="stFileUploader"],
+[data-testid="stCameraInput"] {
+    background: white;
+    border-radius: 14px;
+    padding: 12px;
+}
+
+[data-testid="stDataFrame"] {
+    background: white;
+    border-radius: 12px;
+}
+
+hr {
+    border-color: #c9dff2;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
 classes = ["cloudy", "foggy", "rainy", "shine", "sunrise"]
+
+
+weather_info = {
+    "shine": {
+        "name": "Shine",
+        "icon": "☀️",
+        "description": "Cuaca cerah"
+    },
+    "cloudy": {
+        "name": "Cloudy",
+        "icon": "☁️",
+        "description": "Cuaca berawan"
+    },
+    "rainy": {
+        "name": "Rainy",
+        "icon": "🌧️",
+        "description": "Cuaca hujan"
+    },
+    "foggy": {
+        "name": "Foggy",
+        "icon": "🌫️",
+        "description": "Cuaca berkabut"
+    },
+    "sunrise": {
+        "name": "Sunrise",
+        "icon": "🌅",
+        "description": "Pemandangan matahari terbit"
+    }
+}
 
 
 @st.cache_resource
@@ -38,6 +138,7 @@ def load_model():
 
 
 model = load_model()
+
 
 transform = transforms.Compose([
     transforms.Resize((160, 160)),
@@ -65,32 +166,69 @@ def get_weather_recommendation(weather):
 
     recommendations = {
         "cloudy": {
-            "indoor": ["Membaca buku", "Menonton film", "Belajar"],
-            "outdoor": ["Jalan santai", "Berfoto", "Mengunjungi taman"],
+            "indoor": [
+                "Membaca buku",
+                "Menonton film",
+                "Belajar"
+            ],
+            "outdoor": [
+                "Jalan santai",
+                "Berfoto",
+                "Mengunjungi taman"
+            ],
             "tip": "Langit mendung. Periksa kemungkinan hujan."
         },
 
         "foggy": {
-            "indoor": ["Membaca buku", "Memasak", "Menonton film"],
-            "outdoor": ["Mengunjungi museum", "Berjalan di area aman"],
+            "indoor": [
+                "Membaca buku",
+                "Memasak",
+                "Menonton film"
+            ],
+            "outdoor": [
+                "Mengunjungi museum",
+                "Berjalan di area aman"
+            ],
             "tip": "Kabut dapat mengurangi jarak pandang."
         },
 
         "rainy": {
-            "indoor": ["Menonton film", "Membaca buku", "Belajar"],
-            "outdoor": ["Mengunjungi kafe", "Ke pusat perbelanjaan"],
+            "indoor": [
+                "Menonton film",
+                "Membaca buku",
+                "Belajar"
+            ],
+            "outdoor": [
+                "Mengunjungi kafe",
+                "Ke pusat perbelanjaan"
+            ],
             "tip": "Cuaca hujan. Periksa kondisi jalan."
         },
 
         "shine": {
-            "indoor": ["Menonton film", "Membaca buku", "Bermain game"],
-            "outdoor": ["Berjalan santai", "Bersepeda", "Mengunjungi taman"],
+            "indoor": [
+                "Menonton film",
+                "Membaca buku",
+                "Bermain game"
+            ],
+            "outdoor": [
+                "Berjalan santai",
+                "Bersepeda",
+                "Mengunjungi taman"
+            ],
             "tip": "Cuaca cerah. Gunakan pelindung matahari."
         },
 
         "sunrise": {
-            "indoor": ["Menyiapkan sarapan", "Membaca buku"],
-            "outdoor": ["Jalan pagi", "Fotografi", "Menikmati suasana pagi"],
+            "indoor": [
+                "Menyiapkan sarapan",
+                "Membaca buku"
+            ],
+            "outdoor": [
+                "Jalan pagi",
+                "Fotografi",
+                "Menikmati suasana pagi"
+            ],
             "tip": "Suasana matahari terbit cocok untuk aktivitas pagi."
         }
     }
@@ -108,15 +246,17 @@ def show_recommendation(weather):
 
     with col1:
         st.markdown("### 🏠 Indoor Activities")
+
         for activity in recommendation["indoor"]:
             st.write("•", activity)
 
     with col2:
         st.markdown("### 🌳 Outdoor Activities")
+
         for activity in recommendation["outdoor"]:
             st.write("•", activity)
 
-    st.info("💡 Weather Tips: " + recommendation["tip"])
+    st.info("💡 " + recommendation["tip"])
 
 
 def show_activity_chart(weather):
@@ -155,17 +295,28 @@ def show_result(image, source):
 
     weather, confidence = predict_weather(image)
 
+    info = weather_info[weather]
+
     st.image(
         image,
         caption=f"Foto dari {source}",
-        width=500
+        width=450
     )
 
     st.success("Deteksi berhasil!")
 
-    st.subheader("🌦️ Hasil Deteksi")
-    st.write("Kondisi cuaca:", weather.capitalize())
-    st.write("Tingkat Keyakinan Model:", f"{confidence:.2f}%")
+    st.markdown(
+        f"## {info['icon']} {info['name']}"
+    )
+
+    st.write("Keterangan:", info["description"])
+
+    st.progress(int(confidence))
+
+    st.write(
+        "Tingkat Keyakinan Model:",
+        f"{confidence:.2f}%"
+    )
 
     st.divider()
 
@@ -191,30 +342,41 @@ def load_weather_data():
 def show_analytics():
 
     st.header("📊 Weather Analytics")
-    st.write("Analisis Data Historis Cuaca Kota Bandung 2021–2025")
+
+    st.write(
+        "Analisis data historis cuaca Kota Bandung "
+        "periode 2021–2025."
+    )
 
     try:
         data = load_weather_data()
+
     except Exception as e:
-        st.error("Dataset tidak dapat dibaca.")
-        st.write("Pastikan weather_bandung_final.csv tersedia di GitHub.")
+        st.error(
+            "Dataset tidak dapat dibaca. "
+            "Pastikan weather_bandung_final.csv tersedia "
+            "di repository GitHub."
+        )
         st.code(str(e))
         return
 
-    years = ["Semua"] + sorted(data["year"].unique().tolist())
+    years = ["Semua"] + sorted(
+        data["year"].unique().tolist()
+    )
+
     months = ["Semua"] + list(range(1, 13))
 
     col1, col2 = st.columns(2)
 
     with col1:
         selected_year = st.selectbox(
-            "Pilih Tahun",
+            "📅 Pilih Tahun",
             years
         )
 
     with col2:
         selected_month = st.selectbox(
-            "Pilih Bulan",
+            "🗓️ Pilih Bulan",
             months
         )
 
@@ -240,19 +402,19 @@ def show_analytics():
 
     with col1:
         st.metric(
-            "Rata-rata Suhu",
+            "🌡️ Rata-rata Suhu",
             f"{filtered['temperature_2m'].mean():.2f} °C"
         )
 
     with col2:
         st.metric(
-            "Rata-rata Kelembapan",
-            f"{filtered['relative_humidity_2m'].mean():.2f} %"
+            "💧 Rata-rata Kelembapan",
+            f"{filtered['relative_humidity_2m'].mean():.2f}%"
         )
 
     with col3:
         st.metric(
-            "Total Curah Hujan",
+            "🌧️ Total Curah Hujan",
             f"{filtered['precipitation'].sum():.2f} mm"
         )
 
@@ -275,7 +437,7 @@ def show_analytics():
         .dropna()
     )
 
-    st.subheader("🌡️ Tren Suhu")
+    st.subheader("🌡️ Temperature Trend")
 
     st.line_chart(
         trend["temperature_2m"],
@@ -283,7 +445,7 @@ def show_analytics():
         y_label="Suhu (°C)"
     )
 
-    st.subheader("🌧️ Tren Curah Hujan")
+    st.subheader("🌧️ Rainfall Trend")
 
     st.bar_chart(
         trend["precipitation"],
@@ -291,7 +453,7 @@ def show_analytics():
         y_label="Curah Hujan (mm)"
     )
 
-    st.subheader("💧 Tren Kelembapan")
+    st.subheader("💧 Humidity Trend")
 
     st.line_chart(
         trend["relative_humidity_2m"],
@@ -301,11 +463,13 @@ def show_analytics():
 
     st.divider()
 
-    st.subheader("🌤️ Distribusi Kondisi Cuaca")
+    st.subheader("🌤️ Weather Distribution")
 
     if "weather_category" in filtered.columns:
 
-        distribution = filtered["weather_category"].value_counts()
+        distribution = filtered[
+            "weather_category"
+        ].value_counts()
 
         fig, ax = plt.subplots(figsize=(9, 4))
 
@@ -325,16 +489,21 @@ def show_analytics():
 
     st.divider()
 
-    st.subheader("📋 Tabel Data Cuaca")
+    st.subheader("📋 Historical Weather Data")
 
-    st.write("Jumlah pengamatan:", len(filtered))
+    st.write(
+        "Jumlah pengamatan:",
+        len(filtered)
+    )
 
     st.dataframe(
         filtered,
         use_container_width=True
     )
 
-    csv = filtered.to_csv(index=False).encode("utf-8")
+    csv = filtered.to_csv(
+        index=False
+    ).encode("utf-8")
 
     st.download_button(
         label="⬇️ Download Data CSV",
@@ -346,9 +515,17 @@ def show_analytics():
 
 st.title("🌦️ WeatherVision")
 
-st.write(
-    "Smart Weather Detection & Weather Analytics"
+st.markdown(
+    "### Smart Weather Detection & Historical Weather Analytics"
 )
+
+st.write(
+    "WeatherVision merupakan aplikasi berbasis CNN "
+    "untuk mengklasifikasikan kondisi cuaca melalui gambar "
+    "serta menganalisis data cuaca historis Kota Bandung."
+)
+
+st.divider()
 
 tab1, tab2 = st.tabs([
     "📸 Weather Detection",
@@ -358,13 +535,20 @@ tab1, tab2 = st.tabs([
 
 with tab1:
 
-    st.subheader("Deteksi Kondisi Cuaca")
+    st.header("🌦️ Weather Detection")
 
-    col1, col2 = st.columns(2)
+    st.info(
+        "WeatherVision menggunakan model CNN untuk "
+        "mendeteksi lima kategori cuaca, yaitu "
+        "Shine (cerah), Cloudy (berawan), Rainy (hujan), "
+        "Foggy (berkabut), dan Sunrise (matahari terbit)."
+    )
+
+    col1, col2 = st.columns(2, gap="large")
 
     with col1:
 
-        st.markdown("### 📁 Upload dari Galeri")
+        st.markdown("### 📁 Upload from Gallery")
 
         uploaded_file = st.file_uploader(
             "Pilih foto cuaca",
@@ -374,13 +558,15 @@ with tab1:
 
         if uploaded_file is not None:
 
-            image = Image.open(uploaded_file).convert("RGB")
+            image = Image.open(
+                uploaded_file
+            ).convert("RGB")
 
             show_result(image, "galeri")
 
     with col2:
 
-        st.markdown("### 📷 Gunakan Kamera")
+        st.markdown("### 📷 Live Camera")
 
         camera_file = st.camera_input(
             "Ambil foto kondisi cuaca",
@@ -389,7 +575,9 @@ with tab1:
 
         if camera_file is not None:
 
-            image = Image.open(camera_file).convert("RGB")
+            image = Image.open(
+                camera_file
+            ).convert("RGB")
 
             show_result(image, "kamera")
 
@@ -397,3 +585,11 @@ with tab1:
 with tab2:
 
     show_analytics()
+
+
+st.divider()
+
+st.caption(
+    "WeatherVision | CNN-Based Weather Classification "
+    "& Historical Weather Analytics | Bandung"
+)
