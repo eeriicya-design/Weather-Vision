@@ -2,32 +2,30 @@
 import streamlit as st
 import torch
 import torch.nn as nn
-from torchvision import models, transforms
-from PIL import Image
+import torchvision.models as models
+import torchvision.transforms as transforms
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from PIL import Image
+from pathlib import Path
 
 st.set_page_config(
     page_title="WeatherVision",
-    page_icon="🌦️",
+    page_icon="🌤️",
     layout="wide"
 )
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap');
 
 html, body, [class*="css"] {
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Nunito', sans-serif;
 }
 
 .stApp {
-    background: linear-gradient(145deg, #edf5ff 0%, #f8fbff 55%, #eaf3fc 100%);
-    color: #183653;
-}
-
-[data-testid="stHeader"] {
-    background: transparent;
+    background: linear-gradient(180deg, #F2F8FF 0%, #FFFFFF 55%);
 }
 
 .block-container {
@@ -36,264 +34,217 @@ html, body, [class*="css"] {
     max-width: 1250px;
 }
 
-h1, h2, h3 {
-    color: #173b60;
-    font-weight: 800;
-}
-
 .hero {
-    background: linear-gradient(120deg, #102c4b, #205b8c, #3988bd);
-    padding: 38px;
-    border-radius: 25px;
+    background: linear-gradient(120deg, #123B70, #2679C9);
+    padding: 35px;
+    border-radius: 24px;
     color: white;
     margin-bottom: 25px;
-    box-shadow: 0 12px 30px rgba(22, 65, 105, .16);
+    box-shadow: 0 10px 25px rgba(25, 90, 155, 0.16);
 }
 
 .hero h1 {
     color: white;
     font-size: 42px;
+    font-weight: 900;
     margin-bottom: 5px;
 }
 
 .hero p {
-    color: #d8eaff;
-    font-size: 15px;
+    color: #E1F0FF;
+    font-size: 16px;
 }
 
-.eyebrow {
-    color: #a9d5ff;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 2px;
+.section-title {
+    color: #173D68;
+    font-size: 25px;
+    font-weight: 900;
+    margin-top: 20px;
+    margin-bottom: 5px;
 }
 
-.section-card {
-    background: white;
-    padding: 22px;
-    border-radius: 19px;
-    border: 1px solid #dce9f6;
-    box-shadow: 0 5px 18px rgba(30, 70, 110, .06);
-    margin-bottom: 14px;
-}
-
-.feature-card {
-    background: white;
-    padding: 20px;
-    border-radius: 18px;
-    border: 1px solid #dce9f6;
-    height: 100%;
-}
-
-.feature-icon {
-    font-size: 30px;
-}
-
-.weather-note {
-    background: #e4f1ff;
-    padding: 17px;
-    border-radius: 15px;
-    border-left: 4px solid #3988bd;
-    color: #234d73;
-    margin: 12px 0;
+.section-subtitle {
+    color: #71849B;
+    font-size: 14px;
+    margin-bottom: 18px;
 }
 
 .result-card {
-    background: linear-gradient(130deg, #e1f0ff, #ffffff);
-    border: 1px solid #cfe2f5;
+    background: white;
+    border: 1px solid #E1ECF7;
     border-radius: 20px;
-    padding: 23px;
-    margin: 15px 0;
+    padding: 22px;
+    box-shadow: 0 5px 18px rgba(30, 80, 130, 0.06);
+    margin-top: 12px;
+}
+
+.weather-name {
+    font-size: 29px;
+    font-weight: 900;
+    color: #1B568E;
+}
+
+.confidence {
+    color: #647D99;
+    font-size: 14px;
+}
+
+.info-card {
+    background: #F3F8FF;
+    border: 1px solid #E1ECF7;
+    padding: 18px;
+    border-radius: 17px;
+    margin-bottom: 12px;
+}
+
+.info-card h4 {
+    color: #1C568D;
+    margin-bottom: 8px;
+}
+
+.info-card p {
+    color: #526B84;
+    margin-bottom: 5px;
+}
+
+div[data-testid="stMetric"] {
+    background: white;
+    padding: 17px;
+    border-radius: 16px;
+    border: 1px solid #E1ECF7;
+    box-shadow: 0 4px 14px rgba(30, 80, 130, 0.05);
 }
 
 .stTabs [data-baseweb="tab-list"] {
-    gap: 10px;
-    background: #dceafa;
-    padding: 7px;
-    border-radius: 15px;
+    gap: 12px;
 }
 
 .stTabs [data-baseweb="tab"] {
-    border-radius: 11px;
-    padding: 12px 22px;
-    color: #244c70;
-    font-weight: 700;
+    background: #EAF3FC;
+    border-radius: 12px;
+    padding: 10px 22px;
+    color: #28577F;
+    font-weight: 800;
 }
 
 .stTabs [aria-selected="true"] {
-    background: #245d91;
-    color: white;
+    background: #246EB2 !important;
+    color: white !important;
 }
 
-.stButton > button,
-.stDownloadButton > button {
-    background: linear-gradient(90deg, #2463a5, #398acb);
-    color: white;
-    border: none;
+div.stButton > button {
     border-radius: 12px;
-    font-weight: 700;
-    padding: 10px 18px;
+    font-weight: 800;
 }
 
-[data-testid="stMetric"] {
-    background: white;
-    border: 1px solid #dce9f6;
-    border-radius: 16px;
-    padding: 17px;
-    box-shadow: 0 4px 14px rgba(30, 70, 110, .05);
-}
-
-[data-testid="stFileUploader"],
-[data-testid="stCameraInput"] {
-    background: white;
-    border: 1px solid #dce9f6;
-    border-radius: 15px;
-    padding: 13px;
-}
-
-[data-testid="stDataFrame"] {
-    border-radius: 15px;
-}
-
-div[data-testid="stProgressBar"] > div > div {
-    background: #3988bd;
-}
-
-hr {
-    border-color: #d6e5f3;
-}
-
-.footer {
-    text-align: center;
-    color: #66819b;
-    font-size: 12px;
-    padding: 20px;
-}
 </style>
 """, unsafe_allow_html=True)
 
 
-classes = [
-    "cloudy",
-    "foggy",
-    "rainy",
-    "shine",
-    "sunrise"
-]
-
+class_names = ["cloudy", "foggy", "rainy", "shine", "sunrise"]
 
 weather_info = {
     "shine": {
-        "name": "Shine",
         "icon": "☀️",
-        "description": "Langit cerah dengan suasana yang terang.",
-        "message": "Wah, cuacanya terlihat cerah! Hari yang pas untuk menikmati suasana di luar. Jangan lupa tetap nyaman dan gunakan pelindung matahari."
+        "name": "Shine",
+        "description": "Cuaca cerah! Saat yang pas untuk menikmati suasana luar ruangan.",
+        "activities": [
+            "Piknik santai bersama teman",
+            "Bersepeda menikmati suasana",
+            "Fotografi pemandangan",
+            "Mengunjungi taman atau tempat wisata",
+            "Olahraga ringan di luar ruangan"
+        ],
+        "outfit": [
+            "Gunakan pakaian berbahan ringan dan nyaman.",
+            "Topi atau kacamata hitam bisa jadi pelengkap.",
+            "Pilih alas kaki yang nyaman untuk beraktivitas."
+        ]
     },
     "cloudy": {
-        "name": "Cloudy",
         "icon": "☁️",
-        "description": "Langit terlihat berawan.",
-        "message": "Sepertinya langit sedang cukup mendung. Kamu masih bisa menikmati kegiatan santai di luar, tetapi tetap perhatikan perubahan cuacanya, ya."
+        "name": "Cloudy",
+        "description": "Langit berawan dengan suasana yang cocok untuk kegiatan santai.",
+        "activities": [
+            "Jalan santai menikmati suasana",
+            "Wisata kuliner",
+            "Mengunjungi kafe",
+            "Fotografi pemandangan",
+            "Menjelajahi tempat wisata"
+        ],
+        "outfit": [
+            "Pilih pakaian kasual yang nyaman.",
+            "Cardigan atau jaket tipis bisa menjadi pilihan.",
+            "Gunakan sepatu yang nyaman untuk berjalan."
+        ]
     },
     "rainy": {
-        "name": "Rainy",
         "icon": "🌧️",
-        "description": "Kondisi langit menunjukkan suasana hujan.",
-        "message": "Looks like a rainy day! Nggak perlu khawatir, masih banyak kegiatan seru yang bisa kamu lakukan dari rumah."
+        "name": "Rainy",
+        "description": "Sedang hujan? Tidak masalah, masih banyak kegiatan seru yang bisa dilakukan.",
+        "activities": [
+            "Menonton film atau serial favorit",
+            "Mencoba resep masakan baru",
+            "Membuat camilan atau baking",
+            "Bermain board game",
+            "Membaca buku sambil menikmati minuman hangat"
+        ],
+        "outfit": [
+            "Gunakan jaket yang tahan air.",
+            "Siapkan payung atau jas hujan.",
+            "Pilih alas kaki yang tidak licin.",
+            "Gunakan pakaian yang nyaman dan mudah kering."
+        ]
     },
     "foggy": {
-        "name": "Foggy",
         "icon": "🌫️",
-        "description": "Pemandangan terlihat berkabut.",
-        "message": "Langit tampak berkabut. Yuk, nikmati waktu dengan kegiatan santai di rumah dan tetap berhati-hati jika harus bepergian."
+        "name": "Foggy",
+        "description": "Suasana berkabut dengan udara yang mungkin terasa lebih sejuk.",
+        "activities": [
+            "Membaca buku di rumah",
+            "Menonton film favorit",
+            "Menikmati makanan hangat",
+            "Bermain game",
+            "Belajar atau mengerjakan hobi"
+        ],
+        "outfit": [
+            "Gunakan sweater atau jaket hangat.",
+            "Pilih pakaian berlapis agar lebih nyaman.",
+            "Gunakan celana dan sepatu yang nyaman."
+        ]
     },
     "sunrise": {
-        "name": "Sunrise",
         "icon": "🌅",
-        "description": "Gambar menunjukkan pemandangan matahari terbit.",
-        "message": "What a beautiful morning! Suasana matahari terbit bisa jadi awal yang menyenangkan untuk memulai harimu."
+        "name": "Sunrise",
+        "description": "Pemandangan matahari terbit! Waktu yang menyenangkan untuk memulai hari.",
+        "activities": [
+            "Menikmati pemandangan matahari terbit",
+            "Fotografi sunrise",
+            "Jalan pagi",
+            "Jogging ringan",
+            "Sarapan setelah beraktivitas"
+        ],
+        "outfit": [
+            "Gunakan hoodie atau jaket tipis untuk udara pagi.",
+            "Pilih pakaian yang nyaman untuk bergerak.",
+            "Gunakan sepatu yang cocok untuk jalan pagi."
+        ]
     }
 }
 
 
-activities = {
-    "shine": [
-        "🧺 Piknik santai bersama teman",
-        "🚲 Bersepeda menikmati suasana sekitar",
-        "📸 Berburu foto pemandangan",
-        "🌳 Mengunjungi taman",
-        "🏸 Mencoba olahraga ringan"
-    ],
-    "cloudy": [
-        "☕ Nongkrong santai di kafe",
-        "🍜 Mencoba tempat wisata kuliner",
-        "🚶 Jalan santai di sekitar taman",
-        "📸 Fotografi pemandangan",
-        "🛍️ Mengunjungi tempat wisata"
-    ],
-    "rainy": [
-        "🎬 Marathon film atau serial favorit",
-        "🍳 Memasak makanan kesukaan",
-        "🧁 Mencoba resep baking baru",
-        "🎮 Bermain game",
-        "📖 Membaca buku sambil menikmati minuman hangat"
-    ],
-    "foggy": [
-        "📚 Membaca buku",
-        "🎬 Menonton film favorit",
-        "🍜 Membuat makanan hangat",
-        "🎮 Bermain game",
-        "📝 Belajar atau menyelesaikan tugas"
-    ],
-    "sunrise": [
-        "🌅 Menikmati pemandangan matahari terbit",
-        "📸 Berburu foto sunrise",
-        "🚶 Jalan pagi",
-        "🏃 Jogging ringan",
-        "🥐 Menikmati sarapan pagi"
-    ]
-}
-
-
-outfits = {
-    "shine": [
-        "👕 Pilih kaos atau kemeja berbahan ringan.",
-        "🧢 Topi bisa membantu melindungi kepala dari sinar matahari.",
-        "🕶️ Kacamata hitam bisa menjadi pelengkap.",
-        "👟 Gunakan alas kaki yang nyaman untuk beraktivitas."
-    ],
-    "cloudy": [
-        "👔 Kaos atau kemeja kasual bisa jadi pilihan.",
-        "🧥 Siapkan cardigan atau jaket tipis jika udara terasa sejuk.",
-        "👖 Gunakan celana yang nyaman untuk bergerak.",
-        "👟 Pilih alas kaki yang nyaman."
-    ],
-    "rainy": [
-        "🧥 Gunakan jaket atau outer tahan air.",
-        "☂️ Jangan lupa membawa payung atau jas hujan.",
-        "👖 Pilih pakaian yang nyaman dan mudah kering.",
-        "👟 Gunakan alas kaki dengan sol yang tidak licin."
-    ],
-    "foggy": [
-        "🧶 Sweater atau jaket bisa membantu menjaga kehangatan.",
-        "🧥 Gunakan pakaian berlapis agar mudah disesuaikan.",
-        "👖 Pilih celana panjang yang nyaman.",
-        "👟 Gunakan alas kaki yang nyaman dan tidak licin."
-    ],
-    "sunrise": [
-        "🧥 Gunakan hoodie atau jaket ringan untuk menghadapi udara pagi.",
-        "👕 Pilih pakaian yang nyaman untuk bergerak.",
-        "👖 Celana panjang kasual bisa jadi pilihan.",
-        "👟 Gunakan sepatu yang nyaman untuk jalan pagi."
-    ]
+activity_scores = {
+    "shine": {"Indoor": 35, "Outdoor": 95},
+    "cloudy": {"Indoor": 70, "Outdoor": 75},
+    "rainy": {"Indoor": 95, "Outdoor": 20},
+    "foggy": {"Indoor": 90, "Outdoor": 30},
+    "sunrise": {"Indoor": 45, "Outdoor": 90}
 }
 
 
 @st.cache_resource
 def load_model():
-
     model = models.mobilenet_v2(weights=None)
-
     model.classifier[1] = nn.Sequential(
         nn.Dropout(0.3),
         nn.Linear(model.last_channel, 5)
@@ -305,16 +256,10 @@ def load_model():
         weights_only=True
     )
 
-    model.load_state_dict(
-        checkpoint["model_state_dict"]
-    )
-
+    model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
 
     return model
-
-
-model = load_model()
 
 
 transform = transforms.Compose([
@@ -328,169 +273,277 @@ transform = transforms.Compose([
 
 
 def predict_weather(image):
+    model = load_model()
 
     image = image.convert("RGB")
-
     input_image = transform(image).unsqueeze(0)
 
     with torch.no_grad():
         output = model(input_image)
         probabilities = torch.softmax(output, dim=1)
-        confidence, prediction = torch.max(
-            probabilities,
-            1
-        )
+        confidence, predicted = torch.max(probabilities, 1)
 
-    weather = classes[prediction.item()]
+    weather = class_names[predicted.item()]
     confidence = confidence.item() * 100
 
     return weather, confidence
 
 
-def show_recommendation(weather):
+def show_activity_chart(weather):
+    scores = activity_scores[weather]
 
-    st.markdown("### 💡 What can you do today?")
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
 
-    st.write(
-        "Bingung mau melakukan apa? Ini beberapa ide "
-        "kegiatan yang bisa kamu coba sesuai kategori gambar cuaca."
+    categories = ["Indoor", "Outdoor"]
+    values = [scores["Indoor"], scores["Outdoor"]]
+    bar_colors = ["#4B9BE8", "#FFC857"]
+
+    positions = [0, 1]
+
+    for position, value, color in zip(positions, values, bar_colors):
+        bar = patches.FancyBboxPatch(
+            (position - 0.23, 0),
+            0.46,
+            value,
+            boxstyle="round,pad=0.015,rounding_size=5",
+            linewidth=0,
+            facecolor=color
+        )
+        ax.add_patch(bar)
+
+        ax.text(
+            position,
+            value + 4,
+            f"{value}%",
+            ha="center",
+            va="bottom",
+            fontsize=15,
+            fontweight="bold",
+            color="#23466B"
+        )
+
+    ax.set_xlim(-0.6, 1.6)
+    ax.set_ylim(0, 115)
+    ax.set_xticks(positions)
+    ax.set_xticklabels(
+        categories,
+        fontsize=12,
+        fontweight="bold",
+        color="#315777"
     )
 
-    for activity in activities[weather]:
-        st.markdown(f"- {activity}")
-
-
-def show_outfit(weather):
-
-    st.markdown("### 👕 Let's Pick Your Outfit!")
-
-    st.write(
-        "Biar tetap nyaman sepanjang hari, berikut beberapa "
-        "tips berpakaian yang bisa kamu pertimbangkan."
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.set_yticklabels(
+        ["0", "20", "40", "60", "80", "100"],
+        fontsize=9,
+        color="#8296AA"
     )
 
-    for outfit in outfits[weather]:
-        st.markdown(f"- {outfit}")
+    ax.set_ylabel(
+        "Suitability score (%)",
+        fontsize=10,
+        color="#607D98"
+    )
+
+    ax.grid(
+        axis="y",
+        linestyle="--",
+        alpha=0.22
+    )
+
+    ax.set_axisbelow(True)
+
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+
+    ax.tick_params(axis="both", length=0)
+    plt.tight_layout()
+
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
 
 
-def show_result(image, source):
-
-    weather, confidence = predict_weather(image)
-
+def show_result(weather, confidence):
     info = weather_info[weather]
 
-    st.markdown("---")
-
-    st.markdown("### ✨ Your Weather Result")
-
-    st.image(
-        image,
-        caption=f"Gambar dari {source}",
-        use_container_width=True
-    )
+    st.markdown(f"""
+    <div class="result-card">
+        <div style="font-size:38px;">{info['icon']}</div>
+        <div class="weather-name">{info['name']}</div>
+        <div class="confidence">
+            Model confidence: <b>{confidence:.2f}%</b>
+        </div>
+        <br>
+        <div style="color:#526B84;">{info['description']}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
     st.markdown(
-        f"""
-        <div class="result-card">
-            <div style="font-size:14px;color:#52718e;">
-                WE'VE DETECTED
-            </div>
-            <div style="font-size:32px;font-weight:800;color:#173b60;">
-                {info['icon']} {info['name']}
-            </div>
-            <div style="color:#52718e;">
-                {info['description']}
-            </div>
-            <br>
-            <div style="color:#234d73;">
-                {info['message']}
-            </div>
-        </div>
-        """,
+        '<div class="section-title">✨ Ide Kegiatan</div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        '<div class="section-subtitle">Beberapa ide yang bisa kamu coba berdasarkan hasil deteksi.</div>',
         unsafe_allow_html=True
     )
 
-    st.markdown("**Model Confidence**")
+    for activity in info["activities"]:
+        st.markdown(
+            f'<div class="info-card"><p>✦ {activity}</p></div>',
+            unsafe_allow_html=True
+        )
 
-    st.progress(
-        int(confidence)
+    st.markdown(
+        '<div class="section-title">👕 Outfit Recommendation</div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        '<div class="section-subtitle">Tips berpakaian agar tetap nyaman saat beraktivitas.</div>',
+        unsafe_allow_html=True
     )
 
-    st.write(
-        f"Model confidence: **{confidence:.2f}%**"
+    for outfit in info["outfit"]:
+        st.markdown(
+            f'<div class="info-card"><p>✦ {outfit}</p></div>',
+            unsafe_allow_html=True
+        )
+
+    st.markdown(
+        '<div class="section-title">📊 Where Should You Spend Your Day?</div>',
+        unsafe_allow_html=True
     )
+    st.markdown(
+        '<div class="section-subtitle">Lihat tingkat kesesuaian aktivitas indoor dan outdoor berdasarkan kategori hasil deteksi.</div>',
+        unsafe_allow_html=True
+    )
+
+    show_activity_chart(weather)
 
     st.caption(
-        "Confidence merupakan tingkat keyakinan model terhadap "
-        "kategori yang diprediksi, bukan jaminan bahwa prediksi selalu benar."
+        "Catatan: Persentase merupakan skor rekomendasi ilustratif, "
+        "bukan probabilitas cuaca atau hasil pengukuran langsung."
     )
 
-    st.divider()
 
-    col1, col2 = st.columns(2, gap="large")
+def show_detection():
+    st.markdown(
+        '<div class="section-title">🌤️ Weather Detection</div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        '<div class="section-subtitle">Yuk, cek kondisi cuaca dari sebuah gambar. Kamu bisa upload foto atau langsung menggunakan kamera.</div>',
+        unsafe_allow_html=True
+    )
+
+    col1, col2 = st.columns(2)
 
     with col1:
-        show_recommendation(weather)
+        st.markdown("### 🖼️ Upload Your Photo")
+        uploaded_file = st.file_uploader(
+            "Pilih gambar dari galeri",
+            type=["jpg", "jpeg", "png"],
+            key="gallery_upload"
+        )
+
+        if uploaded_file is not None:
+            image = Image.open(uploaded_file).convert("RGB")
+            st.image(
+                image,
+                caption="Gambar yang dipilih",
+                use_container_width=True
+            )
+
+            if st.button(
+                "Deteksi Gambar",
+                key="detect_gallery",
+                use_container_width=True
+            ):
+                with st.spinner("Sedang membaca gambar..."):
+                    weather, confidence = predict_weather(image)
+
+                st.session_state["gallery_result"] = (
+                    weather,
+                    confidence
+                )
+
+        if "gallery_result" in st.session_state:
+            st.markdown("---")
+            st.markdown("### Hasil Deteksi Galeri")
+            weather, confidence = st.session_state["gallery_result"]
+            show_result(weather, confidence)
 
     with col2:
-        show_outfit(weather)
+        st.markdown("### 📷 Use Your Camera")
+        camera_image = st.camera_input(
+            "Ambil foto menggunakan kamera",
+            key="camera_capture"
+        )
+
+        if camera_image is not None:
+            image = Image.open(camera_image).convert("RGB")
+
+            if st.button(
+                "Deteksi Kamera",
+                key="detect_camera",
+                use_container_width=True
+            ):
+                with st.spinner("Sedang membaca gambar..."):
+                    weather, confidence = predict_weather(image)
+
+                st.session_state["camera_result"] = (
+                    weather,
+                    confidence
+                )
+
+        if "camera_result" in st.session_state:
+            st.markdown("---")
+            st.markdown("### Hasil Deteksi Kamera")
+            weather, confidence = st.session_state["camera_result"]
+            show_result(weather, confidence)
 
 
 @st.cache_data
 def load_weather_data():
-
-    data = pd.read_csv(
-        "weather_bandung_final.csv"
-    )
-
-    data["time"] = pd.to_datetime(
-        data["time"]
-    )
-
-    data = data.dropna(
-        subset=["time"]
-    )
-
+    data = pd.read_csv("weather_bandung_final.csv")
+    data["time"] = pd.to_datetime(data["time"])
     data["year"] = data["time"].dt.year
     data["month"] = data["time"].dt.month
-
     return data
 
 
 def show_analytics():
-
     st.markdown(
-        """
-        <div class="section-card">
-            <div style="font-size:12px;color:#3988bd;font-weight:800;">
-                WEATHER DATA INSIGHTS
-            </div>
-            <h2>📊 Explore Bandung's Weather</h2>
-            <p style="color:#58748f;">
-                Penasaran bagaimana perubahan cuaca Bandung dari waktu ke waktu?
-                Yuk, eksplorasi data historisnya di sini!
-            </p>
-        </div>
-        """,
+        '<div class="section-title">📈 Weather Analytics</div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        '<div class="section-subtitle">Jelajahi pola dan perubahan kondisi cuaca di Bandung berdasarkan data historis.</div>',
         unsafe_allow_html=True
     )
 
     try:
         data = load_weather_data()
-
-    except Exception as e:
+    except FileNotFoundError:
         st.error(
-            "Dataset belum bisa dibaca. Pastikan file "
-            "weather_bandung_final.csv sudah ada di repository."
+            "File weather_bandung_final.csv tidak ditemukan. "
+            "Pastikan file sudah ada di folder utama repository GitHub."
         )
-        st.code(str(e))
+        return
+    except Exception as error:
+        st.error(f"Data tidak dapat dibaca: {error}")
         return
 
-    years = sorted(
-        data["year"].dropna().unique().tolist()
+    years = sorted(data["year"].dropna().unique().tolist())
+
+    selected_year = st.selectbox(
+        "Pilih tahun",
+        years,
+        index=len(years) - 1
     )
 
-    months = list(range(1, 13))
+    filtered = data[data["year"] == selected_year].copy()
 
     month_names = {
         1: "Januari",
@@ -507,365 +560,185 @@ def show_analytics():
         12: "Desember"
     }
 
-    col1, col2 = st.columns(2)
+    month_options = {
+        "Semua Bulan": None,
+        **{month_names[i]: i for i in range(1, 13)}
+    }
 
-    with col1:
-        selected_year = st.selectbox(
-            "📅 Pilih tahun",
-            ["Semua"] + years
-        )
+    selected_month_name = st.selectbox(
+        "Pilih bulan",
+        list(month_options.keys())
+    )
 
-    with col2:
-        selected_month = st.selectbox(
-            "🗓️ Pilih bulan",
-            ["Semua"] + months,
-            format_func=lambda x: (
-                x if x == "Semua" else month_names[x]
-            )
-        )
+    selected_month = month_options[selected_month_name]
 
-    filtered = data.copy()
-
-    if selected_year != "Semua":
-        filtered = filtered[
-            filtered["year"] == selected_year
-        ]
-
-    if selected_month != "Semua":
+    if selected_month is not None:
         filtered = filtered[
             filtered["month"] == selected_month
         ]
 
     if filtered.empty:
-        st.warning(
-            "Belum ada data untuk periode yang kamu pilih."
-        )
+        st.warning("Tidak ada data untuk pilihan tersebut.")
         return
 
-    st.divider()
+    temperature = filtered["temperature_2m"].mean()
+    humidity = filtered["relative_humidity_2m"].mean()
+    precipitation = filtered["precipitation"].sum()
 
-    st.markdown("### 🌤️ Weather at a Glance")
+    st.markdown("### Ringkasan Kondisi Cuaca")
 
-    col1, col2, col3, col4 = st.columns(4)
+    metric1, metric2, metric3 = st.columns(3)
 
-    with col1:
-        st.metric(
-            "🌡️ Average Temperature",
-            f"{filtered['temperature_2m'].mean():.1f} °C"
-        )
-
-    with col2:
-        st.metric(
-            "💧 Average Humidity",
-            f"{filtered['relative_humidity_2m'].mean():.1f}%"
-        )
-
-    with col3:
-        st.metric(
-            "🌧️ Total Rainfall",
-            f"{filtered['precipitation'].sum():.1f} mm"
-        )
-
-    with col4:
-        st.metric(
-            "📁 Total Records",
-            f"{len(filtered):,}"
-        )
-
-    st.caption(
-        "Ringkasan dihitung dari data historis pada periode yang dipilih."
+    metric1.metric(
+        "🌡️ Rata-rata Suhu",
+        f"{temperature:.1f} °C"
     )
 
-    st.divider()
+    metric2.metric(
+        "💧 Rata-rata Kelembapan",
+        f"{humidity:.1f}%"
+    )
 
-    if (
-        selected_year != "Semua"
-        and selected_month != "Semua"
-    ):
-        period = "D"
-    else:
-        period = "MS"
+    metric3.metric(
+        "🌧️ Total Curah Hujan",
+        f"{precipitation:.1f} mm"
+    )
 
-    trend = (
-        filtered
-        .set_index("time")
-        .resample(period)
-        .agg({
-            "temperature_2m": "mean",
-            "relative_humidity_2m": "mean",
-            "precipitation": "sum"
-        })
+    st.markdown("---")
+    st.markdown("### 🌡️ Temperature Trend")
+
+    temperature_trend = (
+        filtered.set_index("time")["temperature_2m"]
+        .resample("ME")
+        .mean()
         .dropna()
     )
 
-    st.markdown("### 🌡️ Temperature Trend")
+    fig, ax = plt.subplots(figsize=(10, 3.5))
+    ax.plot(
+        temperature_trend.index,
+        temperature_trend.values,
+        marker="o",
+        linewidth=2.5,
+        markersize=6
+    )
+    ax.set_ylabel("Temperature (°C)")
+    ax.grid(alpha=0.2)
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
 
-    st.write(
-        "Lihat bagaimana rata-rata suhu berubah "
-        "selama periode yang dipilih."
+    st.markdown("### 🌧️ Precipitation Trend")
+
+    precipitation_trend = (
+        filtered.set_index("time")["precipitation"]
+        .resample("ME")
+        .sum()
+        .dropna()
     )
 
-    st.line_chart(
-        trend["temperature_2m"]
+    fig, ax = plt.subplots(figsize=(10, 3.5))
+    ax.bar(
+        precipitation_trend.index.strftime("%b"),
+        precipitation_trend.values
     )
-
-    st.markdown("### 🌧️ Rainfall Trend")
-
-    st.write(
-        "Grafik ini menunjukkan total curah hujan "
-        "pada setiap periode."
-    )
-
-    st.bar_chart(
-        trend["precipitation"]
-    )
+    ax.set_ylabel("Precipitation (mm)")
+    ax.grid(axis="y", alpha=0.2)
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
 
     st.markdown("### 💧 Humidity Trend")
 
-    st.write(
-        "Amati perubahan rata-rata kelembapan udara."
+    humidity_trend = (
+        filtered.set_index("time")["relative_humidity_2m"]
+        .resample("ME")
+        .mean()
+        .dropna()
     )
 
-    st.line_chart(
-        trend["relative_humidity_2m"]
+    fig, ax = plt.subplots(figsize=(10, 3.5))
+    ax.plot(
+        humidity_trend.index.strftime("%b"),
+        humidity_trend.values,
+        marker="o",
+        linewidth=2.5,
+        markersize=6
     )
-
-    st.divider()
-
-    st.markdown("### 🌈 Weather Distribution")
+    ax.set_ylabel("Humidity (%)")
+    ax.grid(alpha=0.2)
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
 
     if "weather_category" in filtered.columns:
+        st.markdown("### ☁️ Weather Category Distribution")
 
-        distribution = (
+        category_counts = (
             filtered["weather_category"]
+            .fillna("Unknown")
             .value_counts()
         )
 
         fig, ax = plt.subplots(figsize=(9, 4))
-
-        ax.bar(
-            distribution.index,
-            distribution.values
+        bars = ax.bar(
+            category_counts.index.astype(str),
+            category_counts.values
         )
 
-        ax.set_title(
-            "Weather Category Distribution"
-        )
+        ax.set_ylabel("Number of records")
+        ax.grid(axis="y", alpha=0.2)
 
-        ax.set_xlabel("Weather Category")
-        ax.set_ylabel("Number of Records")
+        for bar in bars:
+            height = bar.get_height()
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                height,
+                f"{int(height):,}",
+                ha="center",
+                va="bottom",
+                fontsize=9
+            )
 
-        plt.xticks(rotation=25)
-        plt.tight_layout()
-
-        st.pyplot(fig)
+        fig.tight_layout()
+        st.pyplot(fig, use_container_width=True)
         plt.close(fig)
 
-    st.divider()
-
-    st.markdown("### 📋 Explore the Dataset")
-
-    st.write(
-        f"Menampilkan **{len(filtered):,}** baris data "
-        "sesuai filter yang kamu pilih."
-    )
+    st.markdown("---")
+    st.markdown("### 📋 Weather Data")
 
     st.dataframe(
         filtered,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    csv = filtered.to_csv(index=False).encode("utf-8")
+
+    st.download_button(
+        label="⬇️ Download Data CSV",
+        data=csv,
+        file_name="weather_bandung_filtered.csv",
+        mime="text/csv",
         use_container_width=True
     )
 
-    csv = filtered.to_csv(
-        index=False
-    ).encode("utf-8")
 
-    st.download_button(
-        "⬇️ Download Weather Data",
-        data=csv,
-        file_name="weather_bandung_filtered.csv",
-        mime="text/csv"
-    )
-
-    st.caption(
-        "Data historis diperoleh dari Open-Meteo Archive API. "
-        "Data ini berbasis pemodelan/reanalisis dan bukan "
-        "pengukuran langsung dari satu stasiun cuaca."
-    )
-
-
-st.markdown(
-    """
-    <div class="hero">
-        <div class="eyebrow">YOUR DAILY WEATHER COMPANION</div>
-        <h1>WeatherVision 🌦️</h1>
-        <h3 style="color:#dceeff;font-weight:600;">
-            Hey there! Ready to explore today's sky?
-        </h3>
-        <p>
-            Yuk, kenali kondisi langit dan cari tahu apa yang
-            bisa kamu lakukan untuk menikmati harimu.
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-
-col1, col2, col3 = st.columns(3)
-
-with col1:
-    st.markdown(
-        """
-        <div class="feature-card">
-            <div class="feature-icon">🌤️</div>
-            <b>5 Weather Categories</b>
-            <p style="color:#66819b;font-size:13px;">
-                Kenali lima kategori gambar cuaca.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-with col2:
-    st.markdown(
-        """
-        <div class="feature-card">
-            <div class="feature-icon">🤖</div>
-            <b>AI Image Detection</b>
-            <p style="color:#66819b;font-size:13px;">
-                Deteksi gambar menggunakan model CNN.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-with col3:
-    st.markdown(
-        """
-        <div class="feature-card">
-            <div class="feature-icon">📊</div>
-            <b>Weather Analytics</b>
-            <p style="color:#66819b;font-size:13px;">
-                Eksplorasi data historis Bandung.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-
-st.write("")
+st.markdown("""
+<div class="hero">
+    <h1>🌤️ WeatherVision</h1>
+    <p>Your weather companion. Kenali kondisi cuaca, temukan ide kegiatan,
+    dan jelajahi pola cuaca Bandung dalam satu tempat.</p>
+</div>
+""", unsafe_allow_html=True)
 
 tab1, tab2 = st.tabs([
-    "🌦️ Weather Detection",
+    "🌤️ Weather Detection",
     "📊 Weather Analytics"
 ])
 
-
 with tab1:
-
-    st.markdown(
-        """
-        <div class="section-card">
-            <h2>Let's Check the Weather!</h2>
-            <p style="color:#66819b;">
-                Upload foto langit atau gunakan kamera.
-                Biar WeatherVision bantu mengenali kategori gambarnya!
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        """
-        <div class="weather-note">
-            <b>🌈 What can WeatherVision recognize?</b><br>
-            Shine ☀️ · Cloudy ☁️ · Rainy 🌧️ · Foggy 🌫️ · Sunrise 🌅
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    col1, col2 = st.columns(2, gap="large")
-
-    with col1:
-
-        st.markdown(
-            """
-            <div class="section-card">
-                <h3>📁 Gallery Upload</h3>
-                <p style="color:#66819b;">
-                    Sudah punya foto langit? Yuk, upload dari perangkatmu.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        uploaded_file = st.file_uploader(
-            "Pilih foto dari galeri",
-            type=["jpg", "jpeg", "png"],
-            key="gallery"
-        )
-
-        if uploaded_file is not None:
-
-            image = Image.open(
-                uploaded_file
-            ).convert("RGB")
-
-            show_result(
-                image,
-                "galeri"
-            )
-
-    with col2:
-
-        st.markdown(
-            """
-            <div class="section-card">
-                <h3>📷 Live Camera</h3>
-                <p style="color:#66819b;">
-                    Mau langsung mencoba? Ambil foto langitmu sekarang!
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        camera_file = st.camera_input(
-            "Ambil foto menggunakan kamera",
-            key="camera"
-        )
-
-        if camera_file is not None:
-
-            image = Image.open(
-                camera_file
-            ).convert("RGB")
-
-            show_result(
-                image,
-                "kamera"
-            )
-
+    show_detection()
 
 with tab2:
-
     show_analytics()
-
-
-st.markdown(
-    """
-    <div class="footer">
-        🌦️ WeatherVision · CNN-Based Weather Classification
-        & Historical Weather Analytics · Bandung
-        <br>
-        Made to help you understand the sky and enjoy your day.
-    </div>
-    """,
-    unsafe_allow_html=True
-)
